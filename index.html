@@ -67,7 +67,7 @@
     <section class="view" id="view-music">
       <div class="hero">
         <h2>موسيقى مرخّصة</h2>
-        <p>ألبومات كاملة من أرشيف الإنترنت بترخيص مشروع</p>
+        <p>ألبومات كاملة من أرشيف الإنترنت بترخيص مشروع. الأغاني المشهورة مش هنا — دوّر عليها في تاب «بحث».</p>
       </div>
       <div class="chips" id="music-genres"></div>
       <div class="grid" id="music-albums"></div>
@@ -77,8 +77,16 @@
     <section class="view" id="view-search">
       <div class="searchbox">
         <svg class="ic"><use href="#i-search"/></svg>
-        <input id="search-input" type="search" placeholder="محطة، ألبوم، أغنية…" enterkeyhint="search" autocomplete="off" />
+        <input id="search-input" type="search" placeholder="اسم محطة أو أغنية (عربي أو إنجليزي)…" enterkeyhint="search" autocomplete="off" />
         <button class="icon-btn tiny" id="search-clear" hidden aria-label="مسح"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="svc" id="svc-row" hidden>
+        <p class="svc-title">مش لاقيها؟ افتحها في التطبيق اللي عندك</p>
+        <div class="svc-btns">
+          <a class="svc-btn anghami" id="svc-anghami" target="_blank" rel="noopener">أنغامي</a>
+          <a class="svc-btn spotify" id="svc-spotify" target="_blank" rel="noopener">سبوتيفاي</a>
+          <a class="svc-btn ytm" id="svc-ytm" target="_blank" rel="noopener">يوتيوب ميوزيك</a>
+        </div>
       </div>
       <div id="search-results"></div>
     </section>

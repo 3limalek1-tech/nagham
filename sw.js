@@ -1,4 +1,4 @@
-const VERSION = 'nagham-v2';
+const VERSION = 'nagham-v4';
 const SHELL = [
   './', './index.html', './css/styles.css',
   './js/app.js', './js/ui.js', './js/store.js', './js/player.js', './js/offline.js',
@@ -10,9 +10,8 @@ const SHELL = [
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(VERSION)
-      .then((c) => c.addAll(SHELL))
+      .then((c) => Promise.allSettled(SHELL.map((u) => c.add(new Request(u, { cache: 'reload' })))))
       .then(() => self.skipWaiting())
-      .catch((err) => { console.warn('precache failed', err); return self.skipWaiting(); })
   );
 });
 
@@ -24,6 +23,8 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+const isCode = (req) => req.destination === 'document' || req.destination === 'script' || req.destination === 'style' || /\.(js|css|html|json|webmanifest)$/.test(new URL(req.url).pathname);
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -31,19 +32,26 @@ self.addEventListener('fetch', (e) => {
 
   if (url.origin === location.origin) {
     if (req.mode === 'navigate') {
-      e.respondWith(fetch(req).catch(() => caches.match('./index.html')));
+      e.respondWith(fetch(new Request(req, { cache: 'reload' })).catch(() => caches.match('./index.html')));
       return;
     }
-    e.respondWith(
-      caches.match(req).then((hit) => {
-        const net = fetch(req)
+    if (isCode(req)) {
+      // network first so a fix always lands; cache is the offline fallback
+      e.respondWith(
+        fetch(new Request(req, { cache: 'reload' }))
           .then((res) => {
             if (res && res.ok) caches.open(VERSION).then((c) => c.put(req, res.clone()));
             return res;
           })
-          .catch(() => hit);
-        return hit || net;
-      })
+          .catch(() => caches.match(req))
+      );
+      return;
+    }
+    e.respondWith(
+      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+        if (res && res.ok) caches.open(VERSION).then((c) => c.put(req, res.clone()));
+        return res;
+      }))
     );
     return;
   }

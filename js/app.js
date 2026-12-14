@@ -267,7 +267,21 @@ function aboutModal() {
 
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('sw failed', e));
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    if (sessionStorage.getItem('nagham-sw-reloaded') === '1') return;
+    reloading = true;
+    sessionStorage.setItem('nagham-sw-reloaded', '1');
+    location.reload();
+  });
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+    .then((reg) => {
+      reg.update().catch(() => {});
+      setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+    })
+    .catch((e) => console.warn('sw failed', e));
 }
 
 async function boot() {
