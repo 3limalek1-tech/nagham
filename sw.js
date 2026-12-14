@@ -1,4 +1,4 @@
-const VERSION = 'nagham-v1';
+const VERSION = 'nagham-v2';
 const SHELL = [
   './', './index.html', './css/styles.css',
   './js/app.js', './js/ui.js', './js/store.js', './js/player.js', './js/offline.js',
