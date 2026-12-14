@@ -27,14 +27,25 @@ function fmtDur(sec) {
   return m + ':' + String(s % 60).padStart(2, '0');
 }
 
+const MOODS = [
+  ['#7c5cff', '#3b1e8f'], ['#21d4a8', '#0b6b57'], ['#ff7a59', '#8f2d14'],
+  ['#ffd166', '#a06a00'], ['#4f8cff', '#123a8f'], ['#ff5f9e', '#7a1b48'],
+  ['#5ce1e6', '#0b5f66'], ['#b06cff', '#4b1a8f'], ['#ffb457', '#8a4d00'], ['#6ee7b7', '#0d6b4e'],
+];
+
 function renderGenres() {
   const wrap = document.getElementById('music-genres');
   clear(wrap);
-  catalog.genres.forEach((g) => {
+  wrap.className = 'moods';
+  catalog.genres.forEach((g, i) => {
+    const c = MOODS[i % MOODS.length];
     wrap.append(h('button', {
-      class: 'chip' + (g.id === activeGenre ? ' is-active' : ''),
+      class: 'mood' + (g.id === activeGenre ? ' is-active' : ''),
+      style: '--c1:' + c[0] + ';--c2:' + c[1],
       onclick: () => { activeGenre = g.id; renderGenres(); renderAlbums(); },
-    }, g.label));
+    },
+    h('span', { class: 'mood-name' }, g.label),
+    h('span', { class: 'mood-sub' }, g.albums.length + ' ألبوم')));
   });
 }
 

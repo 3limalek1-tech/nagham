@@ -100,7 +100,67 @@ function renderPlayer(p, evt) {
     setIcon($('sh-dl'), off ? 'check' : 'download');
   }
 
+  if (evt === 'track' || evt === 'rate' || evt === 'init') syncSpeed();
   if (evt === 'track' || evt === 'queue' || evt === 'init') renderQueueList();
+}
+
+
+const RATES = [0.75, 1, 1.25, 1.5, 2];
+
+function initSpeed() {
+  const box = $('sh-speed');
+  if (!box) return;
+  clear(box);
+  RATES.forEach((r) => {
+    box.append(h('button', {
+      class: 'speed-chip' + (Math.abs(player.rate - r) < 0.01 ? ' is-active' : ''),
+      dataset: { rate: String(r) },
+      onclick: () => {
+        player.setRate(r);
+        syncSpeed();
+        toast(r === 1 ? 'سرعة عادية' : 'سرعة ' + r + '×');
+      },
+    }, r + '×'));
+  });
+}
+
+function syncSpeed() {
+  document.querySelectorAll('.speed-chip').forEach((b) => {
+    b.classList.toggle('is-active', Math.abs(Number(b.dataset.rate) - player.rate) < 0.01);
+  });
+}
+
+function startViz() {
+  const c = $('sh-viz');
+  if (!c || !c.getContext) return;
+  const ctx = c.getContext('2d');
+  const bars = 40;
+  let t = 0;
+  const draw = () => {
+    if (!$('sheet').hidden) {
+      const playing = player.playing;
+      t += playing ? 0.05 : 0.014;
+      const w = c.width, hh = c.height;
+      ctx.clearRect(0, 0, w, hh);
+      const bw = w / bars;
+      for (let i = 0; i < bars; i++) {
+        const a = (Math.sin(t * 2.1 + i * 0.52) * 0.5 + 0.5) * (Math.sin(t * 0.73 + i * 0.17) * 0.5 + 0.5);
+        const hgt = Math.max(5, a * hh * (playing ? 0.96 : 0.2));
+        const x = i * bw + bw * 0.2;
+        const y = (hh - hgt) / 2;
+        const g = ctx.createLinearGradient(0, y, 0, y + hgt);
+        g.addColorStop(0, 'rgba(124,92,255,.95)');
+        g.addColorStop(1, 'rgba(33,212,168,.95)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, y, bw * 0.6, hgt, Math.min(bw * 0.3, 6));
+        else ctx.rect(x, y, bw * 0.6, hgt);
+        ctx.fill();
+      }
+    }
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
 }
 
 function openSheet() {
@@ -218,6 +278,8 @@ async function boot() {
   initSearch();
   wireTabs();
   wirePlayer();
+  initSpeed();
+  startViz();
   $('btn-about').addEventListener('click', aboutModal);
   registerSW();
   player.setupMediaSession();

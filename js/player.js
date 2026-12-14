@@ -2,6 +2,7 @@ import { store } from './store.js';
 
 const audio = document.getElementById('audio');
 const subs = new Set();
+let lastPosSave = 0;
 
 export const player = {
   current: null,
@@ -12,6 +13,7 @@ export const player = {
   _objUrl: null,
   _sleepT: null,
   _baseVolume: 1,
+  _resumeAt: 0,
   _handlersReady: false,
 
   on(fn) { subs.add(fn); return () => subs.delete(fn); },
@@ -23,7 +25,13 @@ export const player = {
   get playing() { return !audio.paused && !audio.ended; },
   get position() { return audio.currentTime || 0; },
   get duration() { const d = audio.duration; return isFinite(d) && d > 0 ? d : 0; },
-  get buffering() { return this.playing && audio.readyState < 3; },
+  get rate() { return audio.playbackRate || store.getRate(); },
+
+  setRate(r) {
+    audio.playbackRate = r;
+    store.setRate(r);
+    this.emit('rate');
+  },
 
   async resolveUrl(ref) {
     if (this._objUrl) { URL.revokeObjectURL(this._objUrl); this._objUrl = null; }
@@ -43,6 +51,7 @@ export const player = {
 
   async play(ref, queue) {
     if (!ref) return;
+    this.savePosition();
     if (Array.isArray(queue) && queue.length) {
       this.queue = queue.slice();
       this.index = queue.findIndex((q) => q.id === ref.id);
@@ -55,6 +64,7 @@ export const player = {
     }
     this.current = ref;
     this.lastError = '';
+    this._resumeAt = ref.live ? 0 : store.getPosition(ref.id);
     this.emit('loading');
     let url;
     try {
@@ -66,6 +76,7 @@ export const player = {
     }
     audio.pause();
     audio.src = url;
+    audio.playbackRate = store.getRate();
     audio.load();
     try {
       await audio.play();
@@ -78,11 +89,20 @@ export const player = {
     this.emit('track');
   },
 
+  savePosition() {
+    const cur = this.current;
+    if (!cur || cur.live) return;
+    if (this.position > 3 && this.duration && this.position < this.duration - 5) {
+      store.setPosition(cur.id, this.position);
+    }
+  },
+
   toggle() {
     if (!this.current) return;
     if (audio.paused) {
-      audio.play().catch((e) => { this.lastError = 'مش قادر أكمل التشغيل'; this.emit('error'); });
+      audio.play().catch(() => { this.lastError = 'مش قادر أكمل التشغيل'; this.emit('error'); });
     } else {
+      this.savePosition();
       audio.pause();
     }
   },
@@ -99,7 +119,7 @@ export const player = {
 
   async prev() {
     if (!this.queue.length) return;
-    if (this.position > 4 && !this.current?.live) { this.seek(0); return; }
+    if (this.position > 4 && !(this.current && this.current.live)) { this.seek(0); return; }
     let i = this.index - 1;
     if (i < 0) i = this.queue.length - 1;
     await this.play(this.queue[i], this.queue);
@@ -114,6 +134,7 @@ export const player = {
   },
 
   stop() {
+    this.savePosition();
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
@@ -146,6 +167,7 @@ export const player = {
         this.sleepEndsAt = 0;
         this._sleepT = null;
         audio.volume = this._baseVolume;
+        this.savePosition();
         audio.pause();
         this.emit('sleep');
         this.emit('state');
@@ -177,15 +199,15 @@ export const player = {
     if (this._handlersReady || !('mediaSession' in navigator)) return;
     this._handlersReady = true;
     const ms = navigator.mediaSession;
-    const guard = (fn) => { try { ms.setActionHandler(fn[0], fn[1]); } catch (e) { /* unsupported */ } };
-    guard(['play', () => audio.play().catch(() => {})]);
-    guard(['pause', () => audio.pause()]);
-    guard(['stop', () => audio.pause()]);
-    guard(['previoustrack', () => this.prev()]);
-    guard(['nexttrack', () => this.next()]);
-    guard(['seekbackward', (d) => this.seek(this.position - (d && d.seekOffset ? d.seekOffset : 10))]);
-    guard(['seekforward', (d) => this.seek(this.position + (d && d.seekOffset ? d.seekOffset : 10))]);
-    guard(['seekto', (d) => { if (d && typeof d.seekTime === 'number') this.seek(d.seekTime); }]);
+    const guard = (name, fn) => { try { ms.setActionHandler(name, fn); } catch (e) { /* unsupported */ } };
+    guard('play', () => audio.play().catch(() => {}));
+    guard('pause', () => { this.savePosition(); audio.pause(); });
+    guard('stop', () => this.stop());
+    guard('previoustrack', () => this.prev());
+    guard('nexttrack', () => this.next());
+    guard('seekbackward', (d) => this.seek(this.position - (d && d.seekOffset ? d.seekOffset : 10)));
+    guard('seekforward', (d) => this.seek(this.position + (d && d.seekOffset ? d.seekOffset : 10)));
+    guard('seekto', (d) => { if (d && typeof d.seekTime === 'number') this.seek(d.seekTime); });
   },
 };
 
@@ -195,13 +217,30 @@ audio.addEventListener('play', () => {
 });
 audio.addEventListener('pause', () => {
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+  player.savePosition();
   player.emit('state');
 });
-audio.addEventListener('timeupdate', () => player.emit('time'));
+audio.addEventListener('loadedmetadata', () => {
+  if (player._resumeAt > 3 && !(player.current && player.current.live) && isFinite(audio.duration) && player._resumeAt < audio.duration - 5) {
+    audio.currentTime = player._resumeAt;
+  }
+  player._resumeAt = 0;
+  player.emit('time');
+});
+audio.addEventListener('timeupdate', () => {
+  player.emit('time');
+  const now = Date.now();
+  if (now - lastPosSave > 4000) { lastPosSave = now; player.savePosition(); }
+});
 audio.addEventListener('durationchange', () => player.emit('time'));
-audio.addEventListener('ended', () => player.next(true));
+audio.addEventListener('ended', () => { player.clearPositionIfDone(); player.next(true); });
 audio.addEventListener('error', () => {
   if (!player.current) return;
   player.lastError = player.current.live ? 'المحطة مش متاحة دلوقتي' : 'مش قادر أشغّل الملف ده';
   player.emit('error');
 });
+
+player.clearPositionIfDone = function () {
+  const cur = this.current;
+  if (cur && !cur.live && this.duration && this.position >= this.duration - 6) store.clearPosition(cur.id);
+};

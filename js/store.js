@@ -51,7 +51,8 @@ const DEFAULTS = {
   locals: [],
   downloads: [],
   recents: [],
-  settings: { sleepDefault: 30 },
+  positions: {},
+  settings: { sleepDefault: 30, rate: 1 },
 };
 
 function uid(prefix) {
@@ -74,6 +75,7 @@ export const store = {
     if (!d.favorites || typeof d.favorites !== 'object') d.favorites = { tracks: [], stations: [] };
     if (!Array.isArray(d.favorites.tracks)) d.favorites.tracks = [];
     if (!Array.isArray(d.favorites.stations)) d.favorites.stations = [];
+    if (!d.positions || typeof d.positions !== 'object') d.positions = {};
     for (const k of ['playlists', 'locals', 'downloads', 'recents']) {
       if (!Array.isArray(d[k])) d[k] = [];
     }
@@ -172,6 +174,29 @@ export const store = {
     this.data.downloads = this.data.downloads.filter((d) => d.id !== id);
     this.save();
   },
+
+  /* ---------- resume positions ---------- */
+  getPosition(id) {
+    const v = this.data.positions[id];
+    return typeof v === 'number' && isFinite(v) ? v : 0;
+  },
+  setPosition(id, sec) {
+    if (!id || !isFinite(sec) || sec < 1) return;
+    this.data.positions[id] = Math.round(sec);
+    const keys = Object.keys(this.data.positions);
+    if (keys.length > 300) {
+      keys.sort((a, b) => this.data.positions[a] - this.data.positions[b]);
+      keys.slice(0, keys.length - 300).forEach((k) => delete this.data.positions[k]);
+    }
+    this.save();
+  },
+  clearPosition(id) { delete this.data.positions[id]; this.save(); },
+
+  getRate() {
+    const r = this.data.settings && this.data.settings.rate;
+    return typeof r === 'number' && r > 0 ? r : 1;
+  },
+  setRate(r) { this.data.settings.rate = r; this.save(); },
 
   /* ---------- recents ---------- */
   addRecent(ref) {
